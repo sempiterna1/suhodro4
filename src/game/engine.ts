@@ -1266,6 +1266,19 @@ export class Game {
     })
   }
 
+  private readonly bossStunReady = new WeakMap<Creep, number>()
+
+  private applyStun(c: Creep, duration: number): boolean {
+    if (c.isBoss) {
+      if (this.time < (this.bossStunReady.get(c) ?? 0)) return false
+      // Bosses keep moving between hard-control effects, even with multiple attackers.
+      duration = Math.min(duration, 0.6)
+      this.bossStunReady.set(c, this.time + duration + 1.4)
+    }
+    c.stunnedUntil = Math.max(c.stunnedUntil, this.time + duration)
+    return true
+  }
+
   /** Периодическая способность 5 ур.: оглушить/заморозить всех подходящих в радиусе */
   private groupStun(
     tw: Tower, range: number, dur: number, cd: number, color: string,
@@ -1276,8 +1289,8 @@ export class Game {
     const hit = this.creepsInRange(tw.x, tw.y, range).filter(filter)
     if (hit.length === 0) return
     for (const c of hit) {
-      c.stunnedUntil = Math.max(c.stunnedUntil, this.time + dur)
-      if (slowAfter) this.applySlow(c, slowAfter.pct, c.stunnedUntil + slowAfter.dur - this.time)
+      const stunned = this.applyStun(c, dur)
+      if (stunned && slowAfter) this.applySlow(c, slowAfter.pct, c.stunnedUntil + slowAfter.dur - this.time)
     }
     tw.hammerCd = cd
     this.effects.push({ x: tw.x, y: tw.y, r: range, born: this.time, dur: 0.5, color, kind: 'stun' })
@@ -1325,7 +1338,7 @@ export class Game {
       tw.lastShotAt = this.time
       const tp = pointAtLength(inRange[0].dist, inRange[0].pathIdx)
       tw.aim = Math.atan2(tp.y - tw.y, tp.x - tw.x)
-      if (def.ramp) tw.rampMult += def.ramp * (tw.level >= 5 ? 2 : 1)
+      if (def.ramp) tw.rampMult = Math.min(2.2, tw.rampMult + def.ramp * (tw.level >= 5 ? 2 : 1))
       this.fireTower(tw, def, inRange, range)
     }
   }
@@ -1360,6 +1373,7 @@ export class Game {
     // метапрогрессия «Верстак»: детали коллекции усиливают конкретную башню (docs/meta.md)
     dmg *= this.towerMeta(def.id).damage
     if (def.waveGrowth) dmg *= 1 + def.waveGrowth * (this.wave - 1)
+    if (l5 && def.id === 'bastion') dmg *= 1.5
 
     let burn = def.burn ? { ...def.burn } : undefined
     let splash = def.splash
@@ -1417,7 +1431,7 @@ export class Game {
     if (def.slam) {
       for (const c of inRange) {
         this.applyHit(c, base)
-        if (l5 && c.hp > 0) c.stunnedUntil = Math.max(c.stunnedUntil, this.time + SLAM_STUN)
+        if (l5 && c.hp > 0) this.applyStun(c, SLAM_STUN)
       }
       this.effects.push({ x: spot.x, y: spot.y, r: range, born: this.time, dur: 0.4, color: def.color, kind: 'blast' })
       return
@@ -1429,7 +1443,7 @@ export class Game {
       if (def.focus) {
         tw.focusStacks = tw.focusUid === target.uid ? tw.focusStacks + 1 : 0
         tw.focusUid = target.uid
-        mult = Math.min(l5 ? 5 : def.focus.max, 1 + def.focus.perHit * tw.focusStacks)
+        mult = Math.min(l5 ? 3 : def.focus.max, 1 + def.focus.perHit * tw.focusStacks)
       }
       for (const c of targets) {
         const p = pointAtLength(c.dist, c.pathIdx)
@@ -1446,8 +1460,8 @@ export class Game {
     if (def.targets) targets = inRange.slice(0, def.targets)
     if (l5) {
       if (def.id === 'archer') targets = [target, inRange[1] ?? target] // двойной выстрел
-      if (def.id === 'mortar') targets = [0, 1, 2].map((i) => inRange[i] ?? target) // залп из 3
-      if (def.id === 'storm_mortar') targets = [0, 1].map((i) => inRange[i] ?? target)
+      if (def.id === 'mortar') targets = inRange.slice(0, 3)
+      if (def.id === 'storm_mortar') targets = inRange.slice(0, 2)
       if (def.id === 'mech_guard') {
         targets = [target, target, target] // пулемётная очередь
         dmgEach = dmg * 0.6
@@ -1455,7 +1469,7 @@ export class Game {
       if (def.id === 'golem') {
         // удар по 3 целям в линию: цель и ближайшие к ней по тропе
         targets = [...this.creeps]
-          .filter((c) => Math.abs(c.dist - target.dist) <= 80)
+          .filter((c) => c.pathIdx === target.pathIdx && Math.abs(c.dist - target.dist) <= 80)
           .sort((a, b) => Math.abs(a.dist - target.dist) - Math.abs(b.dist - target.dist))
           .slice(0, 3)
       }
@@ -1520,9 +1534,8 @@ export class Game {
       c.vulnBonus = h.vuln.bonus
       c.vulnUntil = this.time + h.vuln.dur
     }
-    if (h.freeze) c.stunnedUntil = Math.max(c.stunnedUntil, this.time + h.freeze)
-    if (h.stunChance && this.rng() < h.stunChance) {
-      c.stunnedUntil = Math.max(c.stunnedUntil, this.time + 1)
+    if (h.freeze) this.applyStun(c, h.freeze)
+    if (h.stunChance && this.rng() < h.stunChance && this.applyStun(c, 1)) {
       if (h.stunSlow) this.applySlow(c, h.stunSlow.pct, c.stunnedUntil + h.stunSlow.dur - this.time)
     }
   }
@@ -1612,16 +1625,15 @@ export class Game {
         } else if (target) {
           this.applyHit(target, hit)
           if (pr.chain) this.chainFrom(target, pr.chain, pr.damage, pr.attacks, { x: pr.x, y: pr.y }, '#c9b8ff', pr.sourceDefId)
-          // способность Шлакомёта 5 ур.: осколки после удара
-          if (pr.kind === 'rock' && pr.sourceDefId === 'catapult' && pr.sourceLevel >= 5) {
-            for (const c of [...this.creeps]) {
-              const p = pointAtLength(c.dist, c.pathIdx)
-              if (c !== target && Math.hypot(p.x - pr.x, p.y - pr.y) <= 80) {
-                this.damageCreep(c, pr.damage * 0.4, ['crush'], 'catapult')
-              }
+        }
+        if (pr.kind === 'rock' && pr.sourceDefId === 'catapult' && pr.sourceLevel >= 5) {
+          for (const c of [...this.creeps]) {
+            const p = pointAtLength(c.dist, c.pathIdx)
+            if (c !== target && Math.hypot(p.x - pr.x, p.y - pr.y) <= 80) {
+              this.damageCreep(c, pr.damage * 0.4, ['crush'], 'catapult')
             }
-            this.effects.push({ x: pr.x, y: pr.y, r: 80, born: this.time, dur: 0.3, color: '#c2874f', kind: 'blast' })
           }
+          this.effects.push({ x: pr.x, y: pr.y, r: 80, born: this.time, dur: 0.3, color: '#c2874f', kind: 'blast' })
         }
         if (pr.crit) this.addFloat(pr.x, pr.y - 26, 'КРИТ!', '#ffdf6b')
         continue

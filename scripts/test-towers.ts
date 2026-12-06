@@ -158,7 +158,7 @@ function firstCreep(g: Game): Creep | undefined {
   check('Шпаломёт стреляет болтом по линии', beam)
 }
 {
-  const g = setup('steam_boiler', 3)
+  const g = setup('steam_boiler', 1) // Nonlethal hit: require a surviving target to inspect vulnerability.
   let steamed = false
   for (let t = 0; t < 30 && !steamed; t += 0.05) {
     g.update(0.05)

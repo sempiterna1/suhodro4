@@ -338,5 +338,125 @@
   "w": 225,
   "h": 156,
   "ax": 180
+ },
+ "art-v2-sentry": {
+  "w": 114,
+  "h": 135,
+  "ax": 55
+ },
+ "art-v2-mech_guard": {
+  "w": 110,
+  "h": 135,
+  "ax": 55
+ },
+ "art-v2-sluice": {
+  "w": 126,
+  "h": 135,
+  "ax": 54
+ },
+ "art-v2-mine": {
+  "w": 124,
+  "h": 135,
+  "ax": 66
+ },
+ "art-v2-deep_drill": {
+  "w": 102,
+  "h": 135,
+  "ax": 49
+ },
+ "art-v2-ballista": {
+  "w": 120,
+  "h": 135,
+  "ax": 55
+ },
+ "art-v2-mortar": {
+  "w": 110,
+  "h": 135,
+  "ax": 55
+ },
+ "art-v2-lightning": {
+  "w": 100,
+  "h": 135,
+  "ax": 49
+ },
+ "art-v2-archer": {
+  "w": 133,
+  "h": 135,
+  "ax": 56
+ },
+ "art-v2-crossbow": {
+  "w": 126,
+  "h": 135,
+  "ax": 57
+ },
+ "art-v2-hunter": {
+  "w": 101,
+  "h": 135,
+  "ax": 41
+ },
+ "art-v2-chrono": {
+  "w": 80,
+  "h": 135,
+  "ax": 39
+ },
+ "art-v2-flame_archer": {
+  "w": 113,
+  "h": 135,
+  "ax": 53
+ },
+ "art-v2-volcano": {
+  "w": 107,
+  "h": 135,
+  "ax": 54
+ },
+ "art-v2-thunder_crossbow": {
+  "w": 106,
+  "h": 135,
+  "ax": 49
+ },
+ "art-v2-frost_hunter": {
+  "w": 105,
+  "h": 135,
+  "ax": 51
+ },
+ "art-v2-siege_engine": {
+  "w": 127,
+  "h": 135,
+  "ax": 54
+ },
+ "art-v2-time_guardian": {
+  "w": 106,
+  "h": 135,
+  "ax": 46
+ },
+ "art-v2-storm_mortar": {
+  "w": 109,
+  "h": 135,
+  "ax": 55
+ },
+ "art-v2-steam_boiler": {
+  "w": 101,
+  "h": 135,
+  "ax": 49
+ },
+ "art-v2-bastion": {
+  "w": 129,
+  "h": 135,
+  "ax": 64
+ },
+ "art-v2-eternity_prism": {
+  "w": 104,
+  "h": 135,
+  "ax": 52
+ },
+ "art-v2-auto_arsenal": {
+  "w": 100,
+  "h": 135,
+  "ax": 46
+ },
+ "art-v2-stone_titan": {
+  "w": 122,
+  "h": 135,
+  "ax": 61
  }
 }

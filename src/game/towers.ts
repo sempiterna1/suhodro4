@@ -484,8 +484,32 @@ export interface TowerSprite {
 const PAD = 40
 const cache = new Map<string, TowerSprite>()
 
+function refreshedArt(id: string): AssetName | null {
+  const name = `art-v2-${id}`
+  return Object.prototype.hasOwnProperty.call(ASSETS, name) ? name as AssetName : null
+}
+
 /** Собрать облик башни; null — спрайт корпуса ещё грузится */
 export function towerSprite(def: TowerDefinition, fallback: AssetName): TowerSprite | null {
+  const fresh = refreshedArt(def.id)
+  if (fresh) {
+    const ready = cache.get(fresh)
+    if (ready) return ready
+    const im = asset(fresh)
+    if (im && typeof document !== 'undefined') {
+      const { w, h, ax } = ASSETS[fresh]
+      const cv = document.createElement('canvas')
+      cv.width = w
+      cv.height = h
+      const ctx = cv.getContext('2d')
+      if (ctx) {
+        ctx.drawImage(im, 0, 0)
+        const sprite = { cv, ax, h }
+        cache.set(fresh, sprite)
+        return sprite
+      }
+    }
+  }
   const hit = cache.get(def.id)
   if (hit) return hit
   const look = towerLook(def, fallback)
@@ -533,6 +557,8 @@ export function towerSprite(def: TowerDefinition, fallback: AssetName): TowerSpr
 const thumbs = new Map<string, string>()
 /** Картинка башни для карточки арсенала (data URL); пока корпус грузится — исходный спрайт */
 export function towerThumbUrl(def: TowerDefinition, fallback: AssetName): string {
+  const fresh = refreshedArt(def.id)
+  if (fresh && asset(fresh)) return `/assets/${fresh}.png`
   const hit = thumbs.get(def.id)
   if (hit) return hit
   const s = towerSprite(def, fallback)
