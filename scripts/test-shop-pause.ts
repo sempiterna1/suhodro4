@@ -188,10 +188,13 @@ function check(name: string, ok: boolean, info = '') {
   g.setInfiniteGold(true)
   const full = g.gold
   check('чит включает много золота', full >= 99999, String(full))
-  const b = buildTower(g, 300, 200, g.shop[0])
+  // Force a one-cell tower so the cheat test is not flaky when a 2×2 drill rolls.
+  g.shop = ['sentry']
+  const b = buildTower(g, 300, 200, 'sentry')
   g.roll()
-  if (b.ok) levelTower(g, b.towerId!)
-  check('траты не уменьшают золото', b.ok && g.gold === full, String(g.gold))
+  g.shop = ['sentry']
+  const upgraded = b.ok && levelTower(g, b.towerId!).ok
+  check('траты не уменьшают золото', upgraded && g.gold === full, String(g.gold))
   g.reset()
   check('чит переживает рестарт', g.infiniteGold && g.gold === full)
   g.setInfiniteGold(false)

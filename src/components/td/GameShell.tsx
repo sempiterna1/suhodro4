@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Game } from '@/game/engine'
+import { fusionPlaytestMetrics, newFusionPlaytest, setupFusionPlaytest, type FusionPlaytest } from '@/game/fusion-playtest'
 import { clampCamera, render, viewScale, type Skin, type ViewState } from '@/game/render'
 import { ALL_DEFS, CELL, MAP_DEFS, MAP_H, MAP_W, defFootprint } from '@/game/config'
 import { GRID_H, GRID_W, cellOf, snapToCell } from '@/game/map'
@@ -67,11 +68,12 @@ function frameField(v: ViewState) {
   clampCamera(v)
 }
 
-export default function GameShell() {
+export default function GameShell({ playtest }: { playtest?: FusionPlaytest } = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // по умолчанию выбрана первая карта реестра — зерно 0 детерминировано,
   // поэтому SSR и клиент получают одинаковое состояние (гидратация не расходится)
   const [game] = useState(() => {
+    if (playtest) return newFusionPlaytest(playtest)
     const g = new Game()
     g.selectMap(MAP_DEFS[0].seed)
     return g
@@ -200,21 +202,21 @@ export default function GameShell() {
   const [metaReward, setMetaReward] = useState<MetaRewardDrop[] | null>(null)
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- сейв читается после монтирования (localStorage только в браузере)
-    setMeta(loadMeta())
-  }, [])
+    if (!playtest) setMeta(loadMeta())
+  }, [playtest])
   useEffect(() => {
     metaRef.current = meta
   }, [meta])
   // бонусы коллекции применяются к движку только в одиночке: кооп — fair play (docs/meta.md)
   useEffect(() => {
-    game.setMetaBonus(mpRole === 'single' ? (towerId) => towerMetaBonus(metaRef.current, towerId) : null)
-  }, [game, mpRole])
+    game.setMetaBonus(!playtest && mpRole === 'single' ? (towerId) => towerMetaBonus(metaRef.current, towerId) : null)
+  }, [game, mpRole, playtest])
   // победа: лесенка карт, сундуки (первое прохождение/повтор/дневной), сейв
   const prevPhaseRef = useRef(ui.phase)
   useEffect(() => {
     const prev = prevPhaseRef.current
     prevPhaseRef.current = ui.phase
-    if (ui.phase !== 'won' || prev === 'won' || mpRole === 'guest') return
+    if (playtest || ui.phase !== 'won' || prev === 'won' || mpRole === 'guest') return
     const m: MetaSave = {
       ...metaRef.current,
       parts: { ...metaRef.current.parts },
@@ -257,7 +259,7 @@ export default function GameShell() {
       const next = MAP_DEFS.find((d) => d.id === unlockedId)
       if (next) toast({ title: 'Открыта новая карта', description: `${next.name}: ${next.feature}` })
     }
-  }, [ui.phase, mpRole, game, toast])
+  }, [ui.phase, mpRole, game, toast, playtest])
   // дневной сундук: вручную в секторе СОБЫТИЯ (кнопка «Забрать»), сейв пишет оболочка
   const doClaimDaily = useCallback(() => {
     const m: MetaSave = { ...metaRef.current, parts: { ...metaRef.current.parts }, daily: { ...metaRef.current.daily } }
@@ -443,6 +445,7 @@ export default function GameShell() {
 
   // ─── Гость: авто-подключение по ссылке /?lobby=КОД ─────────────────────
   useEffect(() => {
+    if (playtest) return
     const param = new URLSearchParams(window.location.search).get('lobby')
     if (!param) return
     let cancelled = false
@@ -475,6 +478,7 @@ export default function GameShell() {
 
   // ─── Сокет-события мультиплеера ─────────────────────────────────────────
   useEffect(() => {
+    if (playtest) return
     const s = getMpSocket()
     const onSnap = (snap: Parameters<Game['applySnap']>[0]) => {
       if (roleRef.current !== 'guest') return
@@ -973,6 +977,7 @@ export default function GameShell() {
 
 
   const doSell = () => {
+    if (playtest) return
     if (selectedTower === null) return
     if (asGuest && codeRef.current) {
       sendCmd(codeRef.current, { t: 'sell', id: selectedTower })
@@ -1029,6 +1034,7 @@ export default function GameShell() {
   }
 
   const doInfiniteGold = () => {
+    if (playtest) return
     const next = !game.infiniteGold
     if (asGuest && codeRef.current) {
       sendCmd(codeRef.current, { t: 'setInfiniteGold', on: next })
@@ -1039,6 +1045,7 @@ export default function GameShell() {
   }
 
   const doRoll = () => {
+    if (playtest) return
     if (asGuest && codeRef.current) {
       sendCmd(codeRef.current, { t: 'roll' })
       return
@@ -1103,7 +1110,8 @@ export default function GameShell() {
   }, [])
 
   const doRestart = () => {
-    game.reset()
+    if (playtest) setupFusionPlaytest(game, playtest)
+    else game.reset()
     setSelectedTower(null)
     disarm()
     setMergeFrom(null)
@@ -1113,8 +1121,11 @@ export default function GameShell() {
 
   /** Повторить миссию сразу, без прохода по меню (та же карта, герой и сложность) */
   const doRetry = () => {
-    game.reset()
-    game.beginPreview()
+    if (playtest) setupFusionPlaytest(game, playtest)
+    else {
+      game.reset()
+      game.beginPreview()
+    }
     setSelectedTower(null)
     disarm()
     setMergeFrom(null)
@@ -1348,6 +1359,7 @@ export default function GameShell() {
 
   /** Покупка: золото списывается, копия падает в «руку» (без призрака — взятие в стол — только из руки), магазин закрывается */
   const doBuy = (defId: string) => {
+    if (playtest) return
     if (ui.phase !== 'preview' && ui.phase !== 'wave') return
     if (asGuest && codeRef.current) {
       sendCmd(codeRef.current, { t: 'buy', defId })
@@ -1468,6 +1480,7 @@ export default function GameShell() {
     if (armed) placeBuildUi()
   }, [armed, buildCell])
 
+  const playtestResult = playtest && (ui.phase === 'won' || ui.phase === 'over') ? fusionPlaytestMetrics(game) : null
   const menu: MenuActions = {
     skin,
     fullscreen,
@@ -1504,7 +1517,7 @@ export default function GameShell() {
   )
   const heroButtons = <HeroButtons ui={ui} role={mpRole} onAbility={doAbility} />
   const startButton = !armed ? <StartButton ui={ui} onStart={doStartWave} /> : null
-  const repairButton = !armed ? <RepairButton ui={ui} onRepair={doRepair} /> : null
+  const repairButton = !playtest && !armed ? <RepairButton ui={ui} onRepair={doRepair} /> : null
 
   return (
     // Десктоп: экран целиком без прокрутки — карта накрывает окно (cover), HUD плавает поверх.
@@ -1612,17 +1625,24 @@ export default function GameShell() {
                 className="td-ornate max-w-sm rounded-2xl border border-[#3a4660]/90 bg-[rgba(10,15,24,0.9)] px-8 py-7 text-center shadow-[0_24px_80px_rgba(0,0,0,0.7)] backdrop-blur-xl"
                 style={{ zoom: uiScale }}
               >
-                <h2 className={`mb-2 text-[32px] font-black leading-tight tracking-[0.02em] ${ui.phase === 'won' ? 'text-[#f2c94c]' : 'text-[#ff7a7a]'}`}>
-                  {ui.phase === 'won' ? 'ГОРИЗОНТ УДЕРЖАН!' : 'ЗДАНИЕ РАЗРУШЕНО'}
+                <h2 className={`mb-2 text-[32px] font-black leading-tight tracking-[0.02em] ${playtest ? 'Плейтест завершён' : ui.phase === 'won' ? 'text-[#f2c94c]' : 'text-[#ff7a7a]'}`}>
+                  {playtest ? 'Плейтест завершён' : ui.phase === 'won' ? 'ГОРИЗОНТ УДЕРЖАН!' : 'ЗДАНИЕ РАЗРУШЕНО'}
                 </h2>
                 <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.18em] text-[#7088a8]">
                   {ui.mapName} · {ui.difficultyName}
                 </p>
-                <p className="mb-4 text-sm text-[#c3cbe0]">
+                {!playtest && <p className="mb-4 text-sm text-[#c3cbe0]">
                   {ui.phase === 'won'
                     ? `Сердце Разлома пало на ${Math.min(ui.wave, ui.totalWaves)}-й волне — лагерь может идти дальше, к убежищу, о котором говорит ИИ.`
                     : `Заражённые прорвались к главному зданию на ${Math.min(ui.wave, ui.totalWaves)}-й волне. Минерал забирает тракт...`}
-                </p>
+                </p>}
+                {playtest && playtestResult && (
+                  <p className="mb-3 text-sm text-amber-200">
+                    {playtest === 'split' ? 'А · Две позиции' : 'Б · Паровой котёл'} · Лагерь {Math.max(0, ui.buildingHp)} / {ui.buildingMaxHp} HP
+                    <br />{ui.stats.bossKills > 0 ? 'Колосс уничтожен' : ui.phase === 'won' ? 'Колосс прорвался' : 'Колосс не уничтожен'}
+                    <br />Урон пары: {playtestResult.pairDamage}{playtestResult.wave10Seconds !== null ? ` · 10-я волна: ${playtestResult.wave10Seconds} с` : ''}
+                  </p>
+                )}
                 <Stats ui={ui} />
                 {/* награда метапрогрессии: карточки сундуков с деталями за победу (docs/meta.md) */}
                 {ui.phase === 'won' && metaReward && metaReward.length > 0 && (
@@ -1667,7 +1687,9 @@ export default function GameShell() {
                     >
                       ↻ Повторить миссию
                     </Button>
-                    {ui.phase === 'won' ? (
+                    {playtest ? (
+                      <a className="rounded border border-amber-400/60 px-4 py-2 text-sm text-amber-200" href="/playtest">Другой вариант</a>
+                    ) : ui.phase === 'won' ? (
                       <Button
                         onClick={doNextMission}
                         className="h-10 rounded-xl border border-[#59c27a]/60 bg-[rgba(89,194,122,0.12)] px-5 text-[13px] font-bold text-[#a6f095] hover:bg-[rgba(89,194,122,0.22)]"
@@ -1768,8 +1790,8 @@ export default function GameShell() {
                   </div>
                   <HandTray ui={ui} armedHand={armedHand} onArm={armHand} />
                   <div className="pointer-events-auto flex gap-2">
-                    <ShopButton onClick={() => setShopOpen(true)} disabled={!canBuild} />
-                    <LavkaButton onClick={() => setLavkaOpen(true)} />
+                    {!playtest && <ShopButton onClick={() => setShopOpen(true)} disabled={!canBuild} />}
+                    {!playtest && <LavkaButton onClick={() => setLavkaOpen(true)} />}
                   </div>
                 </div>
               ) : (
@@ -1788,8 +1810,8 @@ export default function GameShell() {
                     {startButton}
                     <HandTray ui={ui} armedHand={armedHand} onArm={armHand} />
                     <div className="pointer-events-auto flex gap-2">
-                      <ShopButton onClick={() => setShopOpen(true)} disabled={!canBuild} />
-                      <LavkaButton onClick={() => setLavkaOpen(true)} />
+                      {!playtest && <ShopButton onClick={() => setShopOpen(true)} disabled={!canBuild} />}
+                      {!playtest && <LavkaButton onClick={() => setLavkaOpen(true)} />}
                     </div>
                   </div>
                 </>
@@ -1877,8 +1899,8 @@ export default function GameShell() {
             <HandTray ui={ui} armedHand={armedHand} onArm={armHand} size="lg" />
             <div className="flex items-center gap-3">
               <div className="flex gap-2.5">
-                <ShopButton onClick={() => setShopOpen(true)} disabled={!canBuild} />
-                <LavkaButton onClick={() => setLavkaOpen(true)} />
+                {!playtest && <ShopButton onClick={() => setShopOpen(true)} disabled={!canBuild} />}
+                {!playtest && <LavkaButton onClick={() => setLavkaOpen(true)} />}
               </div>
               <div className="flex items-center justify-start gap-2">{repairButton}{startButton}</div>
             </div>

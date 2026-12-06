@@ -314,12 +314,16 @@ export class Game {
   /** Детерминированный генератор случайных чисел процесса (seed) */
   private rng: () => number
 
-  constructor(seed: number = randomSeed()) {
+  constructor(seed: number = randomSeed(), readonly totalWaves: number = TOTAL_WAVES) {
     this.rng = mulberry32(seed)
     this.reset()
   }
 
-  reset() {
+  reset(seed?: number) {
+    if (seed !== undefined) {
+      this.rng = mulberry32(seed)
+      this.uid = 1
+    }
     this.phase = 'intro'
     this.gold = this.difficultyDef.startGold
     this.essence = 0
@@ -1736,7 +1740,7 @@ export class Game {
     this.wave++
     // второй выход (GDD): пауза перед волной открытия — тропа подсвечивается и строить на ней нельзя
     setSecondPathActive(this.secondExitOpen)
-    if (this.wave > TOTAL_WAVES) {
+    if (this.wave > this.totalWaves) {
       this.phase = 'won'
       this.logEvent({ type: 'win' })
     } else {
@@ -1754,7 +1758,7 @@ export class Game {
     const armorForecast: UiState['armorForecast'] = []
     for (let i = 0; i < diff.armorForecastWaves; i++) {
       const n = this.wave + i
-      if (n > TOTAL_WAVES) break
+      if (n > this.totalWaves) break
       const wd = WAVES[n - 1]
       armorForecast.push({ wave: n, armors: armorsForWave(wd, diff.mixedWavesFrom), kind: wd.kind })
     }
@@ -1771,7 +1775,7 @@ export class Game {
       difficulty: this.difficulty,
       difficultyName: diff.name,
       wave: this.wave,
-      totalWaves: TOTAL_WAVES,
+      totalWaves: this.totalWaves,
       coop: this.coop,
       previewRemaining: Math.max(0, this.previewRemaining),
       waveSpawned: this.waveSpawned,
